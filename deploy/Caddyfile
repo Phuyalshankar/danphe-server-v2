@@ -1,0 +1,25 @@
+# Production Caddyfile for Dolphin-Server v2 (Automatic HTTPS / TLS 1.3 + HTTP/2)
+# Terminates public HTTPS cleanly and proxies loopback traffic to dolphin_server_v2 (127.0.0.1:8095).
+
+erp.example.com {
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+    }
+
+    # Live unbuffered SSE stream (BUS_HTTP_SSE = 0x0100)
+    handle /rx/stream* {
+        reverse_proxy 127.0.0.1:8095 {
+            flush_interval -1
+        }
+    }
+
+    # Edge HTTP SISO, scrypt Auth, SHA-256 Media VDisk, Payment Webhooks & DLS1 bundles
+    handle {
+        reverse_proxy 127.0.0.1:8095
+    }
+}

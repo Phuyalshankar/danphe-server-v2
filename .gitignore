@@ -1,0 +1,29 @@
+# Dependencies & environments
+node_modules/
+.env
+.env.*
+!.env.production.example
+
+# Compiled binaries, TS output & test temp artifacts
+build/
+dist-ts/
+*.exe
+*.o
+*.obj
+*.so
+*.dll
+*.wal
+*.wal.*
+*.dpk2
+*.dls1
+*.dolp
+*.db
+*.sqlite*
+
+# Backups, logs & scratch
+deploy/backups/
+step45_tmp/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Danphe School ERP · Zero-Endpoint SISO1</title>
+<link rel="stylesheet" href="dolphincss.css?v=1" />
+<style>
+  .siso-hidden { display:none !important; }
+  .siso-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:11px; font-weight:700; border:1px solid var(--sch-line); background:var(--sch-panel); color:var(--sch-accent); }
+  .siso-pill.ok { color:#34d399; border-color:rgba(52,211,153,.4); }
+  .siso-pill.err { color:#fb7185; border-color:rgba(251,113,133,.4); }
+  .siso-grid-4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; }
+  .siso-grid-3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; }
+  .siso-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+  .siso-btn { cursor:pointer; font-weight:700; border-radius:10px; padding:8px 14px; font-size:12.5px; border:1px solid var(--sch-accent-line); background:var(--pw-btn-bg); color:var(--pw-btn-fg); }
+  .siso-btn.sec { background:var(--sch-panel); color:var(--sch-heading); border-color:var(--sch-line); }
+  .siso-btn.active { border-color:var(--sch-accent); box-shadow:0 0 0 2px var(--sch-accent-soft); }
+  .siso-banner { padding:10px 14px; border-radius:12px; font-size:12.5px; border:1px solid var(--sch-line); background:var(--sch-panel); }
+  .siso-login-wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; background-color:var(--sch-bg); background-image:var(--sch-bg-image); background-size:cover; background-position:center; }
+  .siso-login-card { width:100%; max-width:440px; padding:24px; border-radius:18px; border:1px solid var(--sch-line); background:var(--sch-glass); backdrop-filter:blur(16px); display:grid; gap:14px; }
+  .siso-tbl { width:100%; border-collapse:collapse; font-size:13px; margin-top:10px; }
+  .siso-tbl th, .siso-tbl td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--sch-line); }
+  .siso-tbl th { font-size:11px; text-transform:uppercase; color:var(--pw-label-fg); }
+</style>
+</head>
+<body class="bg-danphe">
+<div id="app-root-container">
+
+  <!-- Sign-In Gate (100% Pure SISO /auth/login, Zero /api/*, Zero JSON) -->
+  <section id="login-view" class="siso-login-wrap">
+    <div class="siso-login-card">
+      <div class="siso-row">
+        <div>
+          <div style="font-size:19px;font-weight:800;color:var(--sch-heading)">DANPHE SCHOOL</div>
+          <div style="font-size:12px;color:var(--pw-label-fg)">Smart Campus · Zero-Endpoint SISO1 Protocol</div>
+        </div>
+        <span class="siso-pill ok" id="login-bus-pill">Dual-Bus Ready</span>
+      </div>
+
+      <div id="login-err" class="siso-banner siso-hidden" style="color:#fb7185;border-color:rgba(251,113,133,.5)"></div>
+
+      <div style="display:grid;gap:8px">
+        <label style="font-size:11px;font-weight:700;color:var(--pw-label-fg)">Tenant / School Code</label>
+        <input id="in-tenant" value="sch001" />
+        <label style="font-size:11px;font-weight:700;color:var(--pw-label-fg)">Username</label>
+        <input id="in-user" value="principal" />
+        <label style="font-size:11px;font-weight:700;color:var(--pw-label-fg)">Password</label>
+        <input id="in-pass" type="password" value="PrinPass#83" />
+      </div>
+
+      <button id="btn-signin" class="siso-btn" type="button">Sign In over /auth/login (scrypt SISO)</button>
+
+      <div>
+        <div style="font-size:11px;font-weight:700;color:var(--pw-label-fg);margin-bottom:6px">Quick Demo Role Switcher</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="tab-btn" data-demo="principal:PrinPass#83">Admin (Principal)</button>
+          <button type="button" class="tab-btn" data-demo="teacher1:TeachPass#83">Operator (Teacher)</button>
+          <button type="button" class="tab-btn" data-demo="student1:StudPass#83">Viewer (Student)</button>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="tab-btn" data-theme="bg-danphe">Danphe</button>
+        <button type="button" class="tab-btn" data-theme="bg-sagarmatha-photo">Everest</button>
+        <button type="button" class="tab-btn" data-theme="bg-sagarmatha">Sagarmatha</button>
+        <button type="button" class="tab-btn" data-theme="bg-light">Light</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main ERP Shell (Exact school-shell / school-sidebar / school-main layout) -->
+  <section id="erp-view" class="school-shell siso-hidden">
+    <aside class="school-sidebar">
+      <div style="padding:4px 14px 12px;border-bottom:1px solid var(--sch-line)">
+        <div style="font-size:16px;font-weight:800;color:var(--sch-heading)">DANPHE SCHOOL</div>
+        <div style="font-size:11px;color:var(--pw-label-fg)">BS 2083 · Zero-API SISO Bus</div>
+      </div>
+
+      <div style="margin:10px 12px;padding:10px 12px;border-radius:12px;border:1px solid var(--sch-line);background:var(--sch-panel)">
+        <div style="font-size:10px;font-weight:700;color:var(--pw-label-fg)">CAMPUS</div>
+        <div style="font-size:12.5px;font-weight:700;color:var(--sch-heading);margin-top:2px" id="side-tenant">SCH001 · Smart Campus</div>
+        <div class="siso-row" style="margin-top:6px">
+          <span style="font-size:11px;color:var(--pw-label-fg)">2083-09-01 BS</span>
+          <span class="siso-pill ok">SISO BUS</span>
+        </div>
+      </div>
+
+      <nav id="top-nav" style="padding:6px 10px;display:grid;gap:4px;align-content:start">
+        <div style="font-size:10px;font-weight:700;color:var(--pw-label-fg);padding:6px 8px 2px">OVERVIEW &amp; COMMS</div>
+        <button type="button" class="school-navbtn active" data-nav="dashboard">Dashboard &amp; KPIs</button>
+        <div style="font-size:10px;font-weight:700;color:var(--pw-label-fg);padding:10px 8px 2px">PEOPLE &amp; ACADEMICS</div>
+        <button type="button" class="school-navbtn" data-nav="students">Students Directory</button>
+        <div style="font-size:10px;font-weight:700;color:var(--pw-label-fg);padding:10px 8px 2px">FINANCE &amp; GATEWAY</div>
+        <button type="button" class="school-navbtn" data-nav="fees">Fees &amp; Cashier</button>
+        <button type="button" class="school-navbtn" data-nav="gateway">Payment Gateway</button>
+      </nav>
+
+      <div style="padding:10px 12px;border-top:1px solid var(--sch-line);display:grid;gap:8px">
+        <div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--sch-heading)" id="side-user">Principal Admin</div>
+          <div style="font-size:11px;color:var(--pw-label-fg)" id="side-role">Role: active</div>
+        </div>
+        <button id="btn-signout" type="button" class="siso-btn sec">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="school-main" style="padding:16px;gap:14px">
+      <header class="card" style="padding:12px 16px;border-radius:14px;border:1px solid var(--sch-line)">
+        <div class="siso-row">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span class="siso-pill ok" id="health-pill">Dual-Bus Online</span>
+            <span class="siso-pill" id="sse-pill">RX Stream: 0</span>
+            <span class="siso-pill">Endpoints: /siso + /edge/webhook/pay only</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="tab-btn" data-theme="bg-danphe">Danphe</button>
+            <button type="button" class="tab-btn" data-theme="bg-sagarmatha-photo">Everest</button>
+            <button type="button" class="tab-btn" data-theme="bg-sagarmatha">Sagarmatha</button>
+            <button type="button" class="tab-btn" data-theme="bg-laligurans">Laligurans</button>
+            <button type="button" class="tab-btn" data-theme="bg-tilicho">Tilicho</button>
+            <button type="button" class="tab-btn" data-theme="bg-light">Light</button>
+          </div>
+        </div>
+      </header>
+
+      <div id="status-banner" class="siso-banner siso-hidden"></div>
+
+      <!-- KPI Strip -->
+      <div class="siso-grid-4">
+        <div class="school-kpi"><small style="color:var(--pw-label-fg)">ACTIVE STUDENTS</small><b id="kpi-students" style="font-size:22px;color:var(--sch-heading)">0</b></div>
+        <div class="school-kpi"><small style="color:var(--pw-label-fg)">TOTAL BILLED (RS)</small><b id="kpi-billed" style="font-size:22px;color:var(--sch-heading)">Rs 0</b></div>
+        <div class="school-kpi"><small style="color:var(--pw-label-fg)">COLLECTED (RS)</small><b id="kpi-paid" style="font-size:22px;color:#34d399">Rs 0</b></div>
+        <div class="school-kpi"><small style="color:var(--pw-label-fg)">GATEWAY / DUE</small><b id="kpi-due" style="font-size:22px;color:#fb7185">Rs 0</b></div>
+      </div>
+
+      <!-- View: Dashboard / Students -->
+      <div id="panel-students" class="card" style="padding:16px;border-radius:14px;border:1px solid var(--sch-line)">
+        <div class="siso-row" style="margin-bottom:12px">
+          <div>
+            <div style="font-size:16px;font-weight:800;color:var(--sch-heading)">Student Directory &amp; Profiles</div>
+            <div style="font-size:12px;color:var(--pw-label-fg)">Direct entity query: POST /siso (K|entity|students)</div>
+          </div>
+          <div class="siso-row">
+            <input id="st-roll" type="number" value="101" placeholder="Roll" style="width:82px" />
+            <input id="st-name" value="Aarav Karki" placeholder="Student Name" />
+            <input id="st-cls" type="number" value="10" placeholder="Class" style="width:76px" />
+            <button id="btn-add-student" class="siso-btn" type="button">+ Enroll</button>
+            <button id="btn-seed-demo" class="siso-btn sec" type="button">Seed Demo</button>
+          </div>
+        </div>
+        <div id="students-grid" class="siso-grid-3"></div>
+      </div>
+
+      <!-- View: Fees Cashier -->
+      <div id="panel-fees" class="card" style="padding:16px;border-radius:14px;border:1px solid var(--sch-line)">
+        <div class="siso-row">
+          <div>
+            <div style="font-size:16px;font-weight:800;color:var(--sch-heading)">Fees &amp; Cashier Register</div>
+            <div style="font-size:12px;color:var(--pw-label-fg)">Direct entity query: POST /siso (K|entity|invoices)</div>
+          </div>
+          <div class="siso-row">
+            <input id="inv-no" value="INV-2083-01" placeholder="Invoice #" style="width:120px" />
+            <input id="inv-stud" value="Aarav Karki" placeholder="Student" />
+            <input id="inv-tot" type="number" value="12000" placeholder="Total" style="width:95px" />
+            <input id="inv-paid" type="number" value="5000" placeholder="Paid" style="width:95px" />
+            <button id="btn-add-inv" class="siso-btn" type="button">Issue Invoice</button>
+          </div>
+        </div>
+        <div id="invoices-wrap"></div>
+      </div>
+
+      <!-- View: Payment Gateway (POST /edge/webhook/pay retained!) -->
+      <div id="panel-gateway" class="card" style="padding:16px;border-radius:14px;border:1px solid var(--sch-line)">
+        <div class="siso-row">
+          <div>
+            <div style="font-size:16px;font-weight:800;color:var(--sch-heading)">Payment Gateway Webhook (HMAC-SHA256)</div>
+            <div style="font-size:12px;color:var(--pw-label-fg)">Retained Edge Gateway: POST /edge/webhook/pay (Zero-JSON SISO + X-Dolphin-Sig)</div>
+          </div>
+          <div class="siso-row">
+            <input id="pay-ref" value="ESEWA-2083-901" placeholder="Txn Ref" style="width:140px" />
+            <input id="pay-amt" type="number" value="7000" placeholder="Rs Amount" style="width:95px" />
+            <input id="pay-secret" value="dev-local-dolphin-v2-secret-only" placeholder="Webhook Secret" style="width:200px" />
+            <button id="btn-pay-webhook" class="siso-btn" type="button">Simulate Gateway Callback</button>
+          </div>
+        </div>
+        <div id="payments-wrap" style="margin-top:10px;font-size:12.5px;color:var(--pw-label-fg)"></div>
+      </div>
+    </main>
+  </section>
+</div>
+
+<script>
+(function(){
+  var parts = location.pathname.split('/').filter(Boolean);
+  var TENANT = (parts[0] === 't' && parts[1]) ? parts[1] : 'sch001';
+  var BASE = (parts[0] === 't' && parts[1]) ? ('/t/' + TENANT) : '';
+  var TOKEN = '';
+  var SSE = null;
+  var SSE_COUNT = 0;
+  var REFRESH_TIMER = null;
+
+  function scheduleRefresh(){
+    if (REFRESH_TIMER) clearInterval(REFRESH_TIMER);
+    REFRESH_TIMER = setInterval(async function(){
+      if (!TOKEN) return;
+      var r = await sisoPost('/auth/refresh', 'K|token|' + TOKEN + '\n');
+      if (r.status === 200 && r.siso.kv.token){
+        TOKEN = r.siso.kv.token;
+        connectRx();
+      }
+    }, 40000);
+  }
+
+  function qs(id){ return document.getElementById(id); }
+  function esc(s){
+    var str = String(s === undefined || s === null ? '' : s), out = '';
+    for (var i = 0; i < str.length; i++){
+      var c = str.charAt(i);
+      out += c==='&'?'&amp;':c==='<'?'&lt;':c==='>'?'&gt;':c==='"'?'&quot;':c;
+    }
+    return out;
+  }
+  function splitPipe(line){
+    var arr = [], cur = '';
+    for (var i = 0; i < line.length; i++){
+      var ch = line.charAt(i);
+      if (ch === '\\' && i + 1 < line.length){
+        var nx = line.charAt(++i);
+        cur += nx==='p'?'|':nx==='n'?'\n':nx==='r'?'\r':nx==='t'?'\t':nx;
+      } else if (ch === '|'){ arr.push(cur); cur = ''; }
+      else if (ch !== '\r'){ cur += ch; }
+    }
+    arr.push(cur);
+    return arr;
+  }
+  function parseSiso(text){
+    var kv = {}, cols = [], rows = [], ok = false, httpStatus = 200;
+    var lines = String(text || '').split('\n');
+    for (var i = 0; i < lines.length; i++){
+      if (!lines[i]) continue;
+      var p = splitPipe(lines[i]);
+      if (p[0] === 'S'){ httpStatus = Number(p[1] || 200); ok = (p[2] === '1'); }
+      else if (p[0] === 'K' || p[0] === 'N' || p[0] === 'L'){ kv[p[1]] = p[2]; }
+      else if (p[0] === 'C'){ cols = p.slice(1); }
+      else if (p[0] === 'R'){
+        var obj = {};
+        for (var k = 0; k < cols.length; k++) obj[cols[k]] = p[k + 1] || '';
+        rows.push(obj);
+      }
+    }
+    return { ok: ok, httpStatus: httpStatus, kv: kv, cols: cols, rows: rows };
+  }
+  async function sisoPost(path, bodyText, extraHeaders){
+    var hdrs = { 'Content-Type': 'text/x-siso' };
+    if (TOKEN) hdrs['Authorization'] = 'Bearer ' + TOKEN;
+    if (extraHeaders){ for (var k in extraHeaders) hdrs[k] = extraHeaders[k]; }
+    var res = await fetch(BASE + path, { method: 'POST', headers: hdrs, body: bodyText });
+    var txt = await res.text();
+    return { status: res.status, siso: parseSiso(txt), raw: txt };
+  }
+  function banner(msg, isErr){
+    var b = qs('status-banner');
+    b.classList.remove('siso-hidden');
+    b.style.color = isErr ? '#fb7185' : '#34d399';
+    b.style.borderColor = isErr ? 'rgba(251,113,133,.5)' : 'rgba(52,211,153,.45)';
+    b.textContent = msg;
+  }
+  async function hmacSha256Hex(secretStr, msgStr){
+    var enc = new TextEncoder();
+    var key = await crypto.subtle.importKey('raw', enc.encode(secretStr), { name:'HMAC', hash:'SHA-256' }, false, ['sign']);
+    var sig = await crypto.subtle.sign('HMAC', key, enc.encode(msgStr));
+    var b = new Uint8Array(sig), hex = '';
+    for (var i = 0; i < b.length; i++) hex += b[i].toString(16).padStart(2, '0');
+    return hex;
+  }
+  async function refreshHealth(){
+    var res = await fetch(BASE + '/health');
+    var p = parseSiso(await res.text());
+    var txt = 'Dual-Bus A:' + (p.kv.busA_ctrlState||'0') + ' B:' + (p.kv.busB_dataState||'0') + ' WAL:' + (p.kv.walWrites||'0');
+    qs('health-pill').textContent = txt;
+    qs('login-bus-pill').textContent = txt;
+  }
+  function connectRx(){
+    if (SSE) SSE.close();
+    if (!TOKEN) return;
+    SSE = new EventSource(BASE + '/rx/stream?token=' + encodeURIComponent(TOKEN));
+    SSE.addEventListener('siso', function(){
+      SSE_COUNT++;
+      qs('sse-pill').textContent = 'RX Stream: ' + SSE_COUNT;
+      void refreshData();
+    });
+  }
+  async function refreshData(){
+    if (!TOKEN) return;
+    var st = await sisoPost('/siso', 'K|entity|students\nK|op|FIND\nK|cols|rollNo,name,classId\n');
+    var stRows = st.siso.rows || [];
+    qs('kpi-students').textContent = String(stRows.length);
+    var cards = '';
+    for (var i = 0; i < stRows.length; i++){
+      var s = stRows[i], init = String(s.name || 'S').charAt(0).toUpperCase();
+      cards += '<div class="card" style="padding:12px;border-radius:12px;border:1px solid var(--sch-line)">' +
+        '<div class="siso-row"><div style="display:flex;gap:10px;align-items:center">' +
+        '<div style="width:34px;height:34px;border-radius:10px;background:var(--sch-accent-soft);color:var(--sch-accent);display:flex;align-items:center;justify-content:center;font-weight:800">' + esc(init) + '</div>' +
+        '<div><div style="font-weight:700;color:var(--sch-heading)">' + esc(s.name) + '</div>' +
+        '<div style="font-size:11.5px;color:var(--pw-label-fg)">Grade ' + esc(s.classId || '10') + '</div></div></div>' +
+        '<span class="siso-pill">Roll ' + esc(s.rollNo) + '</span></div></div>';
+    }
+    qs('students-grid').innerHTML = cards || '<div style="color:var(--pw-label-fg);font-size:12.5px">No records yet — click Seed Demo or Enroll.</div>';
+
+    var inv = await sisoPost('/siso', 'K|entity|invoices\nK|op|FIND\nK|cols|invoiceNo,studentName,totalAmt,paidAmt\n');
+    var invRows = inv.siso.rows || [];
+    var tot = 0, paid = 0;
+    var tbl = '<table class="siso-tbl"><thead><tr><th>Invoice</th><th>Student</th><th>Billed</th><th>Paid</th><th>Due</th><th>Action</th></tr></thead><tbody>';
+    for (var j = 0; j < invRows.length; j++){
+      var r = invRows[j], b = Number(r.totalAmt||0), pd = Number(r.paidAmt||0), due = Math.max(0, b - pd);
+      tot += b; paid += pd;
+      tbl += '<tr><td><b>' + esc(r.invoiceNo) + '</b></td><td>' + esc(r.studentName) + '</td><td>Rs ' + b +
+        '</td><td style="color:#34d399">Rs ' + pd + '</td><td style="color:#fb7185">Rs ' + due + '</td>' +
+        '<td><button type="button" class="tab-btn" data-collect="' + esc(r.invoiceNo) + '" data-amt="' + b + '">Pay Full</button></td></tr>';
+    }
+    qs('invoices-wrap').innerHTML = invRows.length ? (tbl + '</tbody></table>') : '<div style="margin-top:8px;color:var(--pw-label-fg);font-size:12.5px">No invoices yet.</div>';
+    qs('kpi-billed').textContent = 'Rs ' + tot;
+    qs('kpi-paid').textContent = 'Rs ' + paid;
+    qs('kpi-due').textContent = 'Rs ' + Math.max(0, tot - paid);
+  }
+  async function doLogin(u, p){
+    TENANT = qs('in-tenant').value.trim() || TENANT;
+    var r = await sisoPost('/auth/login', 'K|tenant|' + TENANT + '\nK|user|' + u + '\nK|pass|' + p + '\n');
+    if (r.status !== 200 || !r.siso.kv.token){
+      var err = qs('login-err');
+      err.classList.remove('siso-hidden');
+      err.textContent = 'Sign In failed (HTTP ' + r.status + ')';
+      return;
+    }
+    TOKEN = r.siso.kv.token;
+    qs('login-view').classList.add('siso-hidden');
+    qs('erp-view').classList.remove('siso-hidden');
+    qs('side-tenant').textContent = TENANT.toUpperCase() + ' · Smart Campus';
+    qs('side-user').textContent = u;
+    qs('side-role').textContent = 'Signed in via scrypt SISO';
+    banner('Authenticated over POST /auth/login (Zero JSON, Zero /api/*)', false);
+    scheduleRefresh();
+    connectRx();
+    await refreshHealth();
+    await refreshData();
+  }
+  qs('btn-signin').addEventListener('click', function(){ void doLogin(qs('in-user').value.trim(), qs('in-pass').value); });
+  qs('btn-signout').addEventListener('click', async function(){
+    if (REFRESH_TIMER) { clearInterval(REFRESH_TIMER); REFRESH_TIMER = null; }
+    if (TOKEN) await sisoPost('/auth/revoke', 'K|token|' + TOKEN + '\n');
+    TOKEN = '';
+    if (SSE) SSE.close();
+    qs('erp-view').classList.add('siso-hidden');
+    qs('login-view').classList.remove('siso-hidden');
+  });
+  document.addEventListener('click', function(e){
+    var tBtn = e.target && e.target.closest ? e.target.closest('[data-theme]') : null;
+    if (tBtn){ document.body.className = tBtn.getAttribute('data-theme'); return; }
+    var dBtn = e.target && e.target.closest ? e.target.closest('[data-demo]') : null;
+    if (dBtn){
+      var dp = dBtn.getAttribute('data-demo').split(':');
+      qs('in-user').value = dp[0]; qs('in-pass').value = dp[1];
+      void doLogin(dp[0], dp[1]);
+      return;
+    }
+    var nBtn = e.target && e.target.closest ? e.target.closest('[data-nav]') : null;
+    if (nBtn){
+      var navBtns = document.querySelectorAll('[data-nav]');
+      for (var i = 0; i < navBtns.length; i++) navBtns[i].classList.remove('active');
+      nBtn.classList.add('active');
+      var target = qs('panel-' + nBtn.getAttribute('data-nav'));
+      if (target && target.scrollIntoView) target.scrollIntoView({ behavior:'smooth', block:'start' });
+      return;
+    }
+    var cBtn = e.target && e.target.closest ? e.target.closest('[data-collect]') : null;
+    if (cBtn){
+      void (async function(){
+        var invNo = cBtn.getAttribute('data-collect'), amt = cBtn.getAttribute('data-amt');
+        var r = await sisoPost('/siso', 'K|entity|invoices\nK|op|PATCH\nK|w_invoiceNo|' + invNo + '\nN|f_paidAmt|' + amt + '\n');
+        banner(r.siso.ok ? ('Collected full fee for ' + invNo) : ('RBAC blocked PATCH (' + (r.siso.kv.status || r.status) + ')'), !r.siso.ok);
+        await refreshData();
+      })();
+    }
+  });
+  qs('btn-add-student').addEventListener('click', async function(){
+    var r = await sisoPost('/siso', 'K|entity|students\nK|op|PUT\nN|f_rollNo|' + qs('st-roll').value + '\nK|f_name|' + qs('st-name').value + '\nN|f_classId|' + qs('st-cls').value + '\n');
+    banner(r.siso.ok ? ('Enrolled ' + qs('st-name').value) : ('RBAC denied: ' + (r.siso.kv.status || r.status)), !r.siso.ok);
+    await refreshHealth(); await refreshData();
+  });
+  qs('btn-seed-demo').addEventListener('click', async function(){
+    var seeds = [[1,'Aarav Karki',10],[2,'Nisha Magar',10],[3,'Sita Rai',9]];
+    for (var i = 0; i < seeds.length; i++){
+      await sisoPost('/siso', 'K|entity|students\nK|op|PUT\nN|f_rollNo|' + seeds[i][0] + '\nK|f_name|' + seeds[i][1] + '\nN|f_classId|' + seeds[i][2] + '\n');
+    }
+    await sisoPost('/siso', 'K|entity|invoices\nK|op|PUT\nK|f_invoiceNo|INV-2083-01\nK|f_studentName|Aarav Karki\nN|f_totalAmt|12000\nN|f_paidAmt|5000\n');
+    banner('Seeded demo students and invoice into Dual-Bus DB.', false);
+    await refreshHealth(); await refreshData();
+  });
+  qs('btn-add-inv').addEventListener('click', async function(){
+    var r = await sisoPost('/siso', 'K|entity|invoices\nK|op|PUT\nK|f_invoiceNo|' + qs('inv-no').value + '\nK|f_studentName|' + qs('inv-stud').value + '\nN|f_totalAmt|' + qs('inv-tot').value + '\nN|f_paidAmt|' + qs('inv-paid').value + '\n');
+    banner(r.siso.ok ? ('Issued ' + qs('inv-no').value) : ('RBAC denied: ' + (r.siso.kv.status || r.status)), !r.siso.ok);
+    await refreshData();
+  });
+  qs('btn-pay-webhook').addEventListener('click', async function(){
+    var idem32 = Math.floor(Date.now() / 1000) & 0x7FFFFFFF;
+    var payload = 'K|tenant|' + TENANT + '\nK|ref|' + qs('pay-ref').value + '\nN|amount|' + qs('pay-amt').value + '\nK|idem|' + idem32 + '\n';
+    var sig = await hmacSha256Hex(qs('pay-secret').value, payload);
+    var r = await sisoPost('/edge/webhook/pay', payload, { 'X-Dolphin-Sig': sig });
+    qs('payments-wrap').textContent = 'Webhook HTTP ' + r.status + ' -> seq=' + (r.siso.kv.seq || '0') + ' (idempotentHit=' + (r.siso.kv.idempotentHit || 'false') + ')';
+    banner(r.siso.ok ? 'Payment Gateway HMAC-SHA256 accepted on /edge/webhook/pay' : ('Gateway rejected (' + r.status + ')'), !r.siso.ok);
+    await refreshHealth();
+  });
+  void refreshHealth();
+})();
+</script>
+</body>
+</html>

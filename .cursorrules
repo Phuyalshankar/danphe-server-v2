@@ -1,0 +1,36 @@
+# Dolphin-Server v2: Cursor & Agent Directives
+# Read and strictly obey AI.md and register-plan/00_MASTER_SERVER_REGISTER_MAP.md
+
+1. WORKSPACE SEPARATION & ZERO FEATURE LOSS:
+   - Build strictly inside `D:\dolphin-server-v2`. Keep `D:\dolphin-server` untouched as v1 reference.
+   - Preserve 100% of v1 capabilities listed in `register-plan/06_V1_FEATURE_PARITY_AND_HARDENING.md` while fixing v1 structural weaknesses.
+
+2. STRICT SINGLE SOURCE OF TRUTH (SSOT):
+   - Never invent arbitrary register hex values, opcodes, or packet offsets.
+   - Update `register-plan/*.md` FIRST, then sync `include/server_reg_symbols.hpp` and `src/ts/reg_symbols.ts`.
+
+3. NAMED SYMBOLS + FULL TYPESCRIPT IN USER CODE:
+   - App/business code MUST use named TypeScript symbols (`db.<entity>`, `action.*`, `tx.*`, `rx.*`, `auth.*`).
+   - Hex register constants belong ONLY in `register-plan/`, `include/server_reg_symbols.hpp`, and `src/ts/reg_symbols.ts`.
+
+4. STRICT ZERO JSON & ZERO REGEX IN CORE:
+   - Never use `JSON.stringify`, `JSON.parse`, JSON string builders, or `RegExp`/`<regex>` inside Core (`0x0000 - 0x03FF`, `0x0500 - 0x7FFF`).
+   - External HTTP/JSON/Webhooks are strictly quarantined inside Edge Gateway (`0x0400 - 0x04FF`).
+
+5. STRONG SISO RX / TX / ACTION + ZERO RAW QUERY WIRE:
+   - Never send raw SQL, Mongoose JSON, or REST `/api/...` route strings over the internal binary bus.
+   - Separate `TX_STREAM` (coalesced telemetry/feeds) from `TX_CMD` (idempotency-keyed + explicit ACK).
+   - Scope every `rx` subscription strictly by `(tenantHash, entityReg, seq)`.
+   - Gate every `action` (`0x0700 - 0x07FF`) through wire-level RBAC before DB or disk mutation.
+
+6. POOLED & PARAMETERIZED MULTI-DB ADAPTERS:
+   - Never gate concurrent tenant traffic behind a single global mutex socket.
+   - Never concatenate untrusted strings into SQL/Mongo commands; bind typed binary slots only.
+
+7. STRICT <= 1000 LINES PER FILE & MANDATORY CONTRACT AUDIT:
+   - Every `.hpp`, `.cpp`, `.ts`, `.js` file MUST remain <= 1000 lines (target <= 400 lines per module).
+   - Always run `tsc` and `node tests/audit_server_contract.js` cleanly before finishing.
+
+8. PURE NEPALI PROSE & EVIDENCE ONLY:
+   - Communicate with the user in clear technical Nepali prose with clickable `file://` links.
+   - Never claim unverified behavior; report exact observed command outputs.

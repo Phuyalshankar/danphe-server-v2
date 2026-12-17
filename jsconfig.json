@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "target": "ES2022",
+    "module": "CommonJS",
+    "baseUrl": ".",
+    "paths": {
+      "@dolphin/server": ["dist-ts/index.d.ts"],
+      "@dolphin/server/*": ["dist-ts/*"]
+    }
+  },
+  "include": ["tests/**/*.js"]
+}

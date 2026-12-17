@@ -1,0 +1,20 @@
+{
+  "name": "@dolphin/server-v2",
+  "version": "2.0.0",
+  "description": "Dolphin-Server v2: Fixed-Register Binary Core + Full TypeScript Named-Symbol SDK",
+  "main": "dist-ts/index.js",
+  "types": "dist-ts/index.d.ts",
+  "bin": {
+    "dolphin-v2": "bin/dolphin-v2.js"
+  },
+  "scripts": {
+    "build": "build.bat",
+    "build:ts": "tsc -p tsconfig.json",
+    "audit": "node tests/audit_server_contract.js",
+    "stress": "stress.bat",
+    "test": "build.bat"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
