@@ -119,6 +119,10 @@ private:
     }
 
     static bool matchPred(const DbRecord& rec, const wire::PredEntry& p) {
+        static const uint16_t kRowIdFid = []() {
+            const uint16_t h = static_cast<uint16_t>(wire::fnv1a32("id") & 0xFFFFu);
+            return h ? h : 1u;
+        }();
         for (const auto& f : rec.fields) {
             if (f.fieldId != p.fieldId || f.subGroup != p.subGroup) continue;
             switch (p.predOp) {
@@ -133,6 +137,21 @@ private:
                     const std::string needle(p.valBytes.begin(), p.valBytes.end());
                     return hay.find(needle) != std::string::npos;
                 }
+                default: return false;
+            }
+        }
+        if (p.fieldId == kRowIdFid && p.subGroup == 0u) {
+            const int64_t target = (p.valType == reg::ValType::INT64 && p.valBytes.size() == 8u)
+                                       ? asI64(p.valBytes)
+                                       : std::strtoll(std::string(p.valBytes.begin(), p.valBytes.end()).c_str(), nullptr, 10);
+            const int64_t lhs = static_cast<int64_t>(rec.rowSeq);
+            switch (p.predOp) {
+                case reg::PredOp::EQ:  return lhs == target;
+                case reg::PredOp::NE:  return lhs != target;
+                case reg::PredOp::GT:  return lhs >  target;
+                case reg::PredOp::GTE: return lhs >= target;
+                case reg::PredOp::LT:  return lhs <  target;
+                case reg::PredOp::LTE: return lhs <= target;
                 default: return false;
             }
         }

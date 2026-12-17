@@ -117,7 +117,8 @@ int main(int argc, char* argv[]) {
             const std::string uname = spec.substr(p1 + 1, p2 - p1 - 1);
             const std::string pass  = spec.substr(p2 + 1, p3 - p2 - 1);
             const std::string rName = spec.substr(p3 + 1);
-            const uint64_t rMask = (rName == "admin") ? dolphin::security::ROLE_ADMIN :
+            const uint64_t rMask = (rName == "master") ? dolphin::security::ROLE_MASTER :
+                                   (rName == "admin") ? dolphin::security::ROLE_ADMIN :
                                    (rName == "operator") ? dolphin::security::ROLE_OPERATOR :
                                    dolphin::security::ROLE_VIEWER;
             auth.registerCredential(dolphin::wire::fnv1a32(tSlug), uname, pass, ++nextSeedUid, rMask);

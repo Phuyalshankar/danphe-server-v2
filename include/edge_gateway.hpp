@@ -179,8 +179,11 @@ public:
         if (req.method == "POST" && effPath == "/edge/webhook/pay") {
             return handlePaymentWebhook(req, nowSec, allowOrigin);
         }
-        if (req.method == "POST" && effPath == "/auth/login") {
+        if (req.method == "POST" && (effPath == "/auth/login" || effPath == "/api/login")) {
             return handleAuthLogin(req, nowSec, allowOrigin);
+        }
+        if (req.method == "GET" && (effPath == "/auth/me" || effPath == "/api/me")) {
+            return handleAuthMe(req, nowSec, allowOrigin);
         }
         if (req.method == "POST" && effPath == "/auth/refresh") {
             return handleAuthRefresh(req, nowSec, allowOrigin);
@@ -345,8 +348,18 @@ private:
            .num("flagsUsed", static_cast<int64_t>(res.flagsUsed));
 
         if (!res.rows.empty()) {
+            const uint16_t idFid = sisoFieldId("id");
+            bool hasIdCol = false;
+            for (const auto& f : res.rows[0].fields) {
+                if (f.fieldId == idFid) { hasIdCol = true; break; }
+            }
             std::vector<uint16_t> colIds;
             std::vector<std::string> colNames, colTypes;
+            if (!hasIdCol) {
+                colIds.push_back(idFid);
+                colNames.push_back("id");
+                colTypes.push_back("n");
+            }
             for (const auto& f : res.rows[0].fields) {
                 colIds.push_back(f.fieldId);
                 colNames.push_back(fieldNames_.count(f.fieldId) ? fieldNames_[f.fieldId] : ("f_" + std::to_string(f.fieldId)));
@@ -357,6 +370,10 @@ private:
             for (const auto& r : res.rows) {
                 std::vector<std::string> vals(colIds.size());
                 for (size_t i = 0; i < colIds.size(); ++i) {
+                    if (!hasIdCol && i == 0u) {
+                        vals[0] = std::to_string(r.rowSeq);
+                        continue;
+                    }
                     for (const auto& f : r.fields) {
                         if (f.fieldId == colIds[i]) { vals[i] = decodeFieldToText(f); break; }
                     }
@@ -378,9 +395,16 @@ private:
 
     std::string handleAuthLogin(const HttpRequest& req, uint32_t nowSec, const std::string& allowOrigin) {
         const auto kv = siso::parseSisoKv(req.body);
-        const std::string tenantSlug = kv.count("tenant") ? kv.at("tenant") : "sch001";
-        const std::string user = kv.count("user") ? kv.at("user") : "";
-        const std::string pass = kv.count("pass") ? kv.at("pass") : "";
+        const std::string rawTenant = kv.count("tenant") ? kv.at("tenant")
+                              : (kv.count("schoolCode") ? kv.at("schoolCode") : "sch001");
+        std::string tenantSlug = rawTenant;
+        for (char& ch : tenantSlug) {
+            if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+        }
+        const std::string user = kv.count("user") ? kv.at("user")
+                               : (kv.count("username") ? kv.at("username") : "");
+        const std::string pass = kv.count("pass") ? kv.at("pass")
+                               : (kv.count("password") ? kv.at("password") : "");
         std::string token;
         wire::AuthClaims claims{};
         const auto err = auth_.loginWithPassword("http-edge", wire::fnv1a32(tenantSlug), user, pass, nowSec, 3600u, token, claims);
@@ -388,10 +412,40 @@ private:
             return formatHttpResponse(err == reg::ErrCode::ERR_RATE_LIMITED ? 429 : 401, "text/x-siso",
                                       siso::SisoReply(401, false).num("err", static_cast<int64_t>(err)).str(), allowOrigin);
         }
+        const std::string roleName = (claims.roleMask & security::ROLE_MASTER) ? "master"
+                                   : (claims.roleMask & security::ROLE_ADMIN) ? "admin"
+                                   : (claims.roleMask & security::ROLE_ENGINEER) ? "engineer"
+                                   : (claims.roleMask & security::ROLE_OPERATOR) ? "operator"
+                                   : "viewer";
         siso::SisoReply rep(200, true, "dolphin-v2-auth");
         rep.kv("token", token).num("userId", static_cast<int64_t>(claims.userId))
            .num("tenantHash", static_cast<int64_t>(claims.tenantHash))
-           .num("roleMask", static_cast<int64_t>(claims.roleMask));
+           .num("roleMask", static_cast<int64_t>(claims.roleMask))
+           .kv("role", roleName)
+           .kv("user.role", roleName)
+           .kv("username", user)
+           .kv("user.fullName", user)
+           .kv("tenant", tenantSlug);
+        return formatHttpResponse(200, "text/x-siso; charset=utf-8", rep.str(), allowOrigin);
+    }
+
+    std::string handleAuthMe(const HttpRequest& req, uint32_t nowSec, const std::string& allowOrigin) {
+        wire::AuthClaims claims{};
+        const auto err = auth_.authenticateToken(extractBearerOrKv(req, {}), nowSec, claims);
+        if (err != reg::ErrCode::OK) {
+            return formatHttpResponse(401, "text/x-siso",
+                                      siso::SisoReply(401, false).num("err", static_cast<int64_t>(err)).str(), allowOrigin);
+        }
+        const std::string roleName = (claims.roleMask & security::ROLE_MASTER) ? "master"
+                                   : (claims.roleMask & security::ROLE_ADMIN) ? "admin"
+                                   : (claims.roleMask & security::ROLE_ENGINEER) ? "engineer"
+                                   : (claims.roleMask & security::ROLE_OPERATOR) ? "operator"
+                                   : "viewer";
+        siso::SisoReply rep(200, true, "dolphin-v2-auth");
+        rep.num("userId", static_cast<int64_t>(claims.userId))
+           .num("tenantHash", static_cast<int64_t>(claims.tenantHash))
+           .num("roleMask", static_cast<int64_t>(claims.roleMask))
+           .kv("role", roleName);
         return formatHttpResponse(200, "text/x-siso; charset=utf-8", rep.str(), allowOrigin);
     }
 
