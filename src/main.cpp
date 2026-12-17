@@ -11,6 +11,7 @@
  *   --dev              Allows development fallback secret on localhost
  */
 
+#include "db_mysql_wire.hpp"
 #include "dpk2_loader.hpp"
 #include "dual_bus_daemon.hpp"
 #include "slot_manifest_loader.hpp"
@@ -39,6 +40,7 @@ int main(int argc, char* argv[]) {
     std::vector<std::string> assetSpecs;
     std::string mediaDir;
     std::string backupDir = "build/backups";
+    std::string mysqlSpec;
     std::string slotManifestPath;
     std::string webhookEntity = "payments";
     std::vector<std::string> seedUsers;
@@ -65,6 +67,7 @@ int main(int argc, char* argv[]) {
         else if (a == "--asset")   assetSpecs.push_back(nextVal(""));
         else if (a == "--media-dir") mediaDir = nextVal("");
         else if (a == "--backup-dir") backupDir = nextVal("build/backups");
+        else if (a == "--mysql") mysqlSpec = nextVal("");
         else if (a == "--slot-manifest") slotManifestPath = nextVal("");
         else if (a == "--webhook-entity") webhookEntity = nextVal("payments");
         else if (a == "--seed-user") seedUsers.push_back(nextVal(""));
@@ -145,6 +148,17 @@ int main(int argc, char* argv[]) {
     }
 
     dolphin::db::PooledDbEngine dbPool(workers, wal.empty() ? "" : (wal + ".db"));
+    dolphin::db::MysqlWireClient mysqlWire;
+    if (!mysqlSpec.empty()) {
+        std::string mErr;
+        const auto mCfg = dolphin::db::parseMysqlSpec(mysqlSpec);
+        if (!mysqlWire.connect(mCfg, mErr)) {
+            std::fprintf(stderr, "[WARN] --mysql %s: %s\n", mysqlSpec.c_str(), mErr.c_str());
+        } else {
+            plane.writeScalar(dolphin::reg::DOMAIN_SYSTEM, dolphin::reg::DB_STATUS, 0, 1, 1, false);
+            std::printf("[MYSQL] Native Wire connected to %s:%u/%s\n", mCfg.host.c_str(), mCfg.port, mCfg.database.c_str());
+        }
+    }
     dolphin::fabric::DualBusFabric fabric(plane, auth, dbPool);
     dolphin::disk::MediaVdiskStore media(plane, mediaDir);
     dolphin::sched::CronLeaseEngine cron(plane);

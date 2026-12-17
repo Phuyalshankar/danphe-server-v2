@@ -40,5 +40,9 @@ call node tests\test_slot_registry_fortress.js
 if errorlevel 1 exit /b 1
 call node tests\test_snapshot_backup_restore.js
 if errorlevel 1 exit /b 1
+g++ -std=c++17 -O2 -s -Wall -Wextra -Werror -static -Iinclude tests\test_mysql_native_wire.cpp -lws2_32 -o build\test_mysql_native_wire.exe
+if errorlevel 1 exit /b 1
+build\test_mysql_native_wire.exe
+if errorlevel 1 exit /b 1
 
 echo [ALL PASS] Dolphin-Server v2 Build, Audit, Core, and Live E2E Passed!
