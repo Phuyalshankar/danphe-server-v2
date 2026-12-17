@@ -38,6 +38,7 @@ int main(int argc, char* argv[]) {
     std::vector<std::string> cssPaths;
     std::vector<std::string> assetSpecs;
     std::string mediaDir;
+    std::string backupDir = "build/backups";
     std::string slotManifestPath;
     std::string webhookEntity = "payments";
     std::vector<std::string> seedUsers;
@@ -63,6 +64,7 @@ int main(int argc, char* argv[]) {
         else if (a == "--css")     cssPaths.push_back(nextVal(""));
         else if (a == "--asset")   assetSpecs.push_back(nextVal(""));
         else if (a == "--media-dir") mediaDir = nextVal("");
+        else if (a == "--backup-dir") backupDir = nextVal("build/backups");
         else if (a == "--slot-manifest") slotManifestPath = nextVal("");
         else if (a == "--webhook-entity") webhookEntity = nextVal("payments");
         else if (a == "--seed-user") seedUsers.push_back(nextVal(""));
@@ -146,7 +148,7 @@ int main(int argc, char* argv[]) {
     dolphin::fabric::DualBusFabric fabric(plane, auth, dbPool);
     dolphin::disk::MediaVdiskStore media(plane, mediaDir);
     dolphin::sched::CronLeaseEngine cron(plane);
-    dolphin::edge::EdgeGateway edge(plane, auth, fabric, media, webhookSecret, {"*"}, &slotRegistry);
+    dolphin::edge::EdgeGateway edge(plane, auth, fabric, media, webhookSecret, {"*"}, &slotRegistry, &dbPool, backupDir);
     edge.setDevMode(devMode);
     edge.setWebhookEntity(webhookEntity);
     for (const auto& ename : privEntities) {

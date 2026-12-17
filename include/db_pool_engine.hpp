@@ -113,6 +113,53 @@ public:
     uint32_t poolWorkers() const noexcept { return workerCount_; }
     uint64_t completedOps() const noexcept { return completedOps_.load(); }
 
+    std::vector<DbRecord> exportAllRecords() {
+        std::vector<DbRecord> out;
+        for (size_t i = 0; i < kNumShards; ++i) {
+            std::lock_guard<std::mutex> lk(shards_[i].mu);
+            for (const auto& kv : shards_[i].tables) {
+                out.insert(out.end(), kv.second.begin(), kv.second.end());
+            }
+        }
+        return out;
+    }
+
+    void restoreAllRecords(const std::vector<DbRecord>& recs) {
+        uint32_t maxSeq = 0u;
+        for (size_t i = 0; i < kNumShards; ++i) {
+            std::lock_guard<std::mutex> lk(shards_[i].mu);
+            shards_[i].tables.clear();
+        }
+        for (const auto& rec : recs) {
+            if (rec.rowSeq > maxSeq) maxSeq = rec.rowSeq;
+            TableShard& sh = shards_[(rec.tenantHash ^ rec.entityReg) & (kNumShards - 1u)];
+            std::lock_guard<std::mutex> lk(sh.mu);
+            const uint64_t tableKey = (static_cast<uint64_t>(rec.tenantHash) << 16) | rec.entityReg;
+            sh.tables[tableKey].push_back(rec);
+        }
+        if (maxSeq > nextRowSeq_.load()) nextRowSeq_.store(maxSeq);
+        if (!dbWalPath_.empty()) {
+            std::lock_guard<std::mutex> wlk(walMu_);
+            if (dbWalOut_.is_open()) dbWalOut_.close();
+            dbWalOut_.open(dbWalPath_, std::ios::binary | std::ios::trunc);
+            for (const auto& rec : recs) {
+                wire::DbRequestFrame req;
+                req.op = reg::DbOp::PUT;
+                req.entityReg = rec.entityReg;
+                req.tenantHash = rec.tenantHash;
+                for (const auto& f : rec.fields) {
+                    req.muts.push_back(wire::MutEntry{f.fieldId, f.subGroup, f.valType, 1u, f.valBytes});
+                }
+                const auto bytes = wire::encodeDbRequest(req);
+                uint8_t lenBuf[4];
+                wire::writeU32LE(lenBuf, static_cast<uint32_t>(bytes.size()));
+                dbWalOut_.write(reinterpret_cast<const char*>(lenBuf), 4);
+                dbWalOut_.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            }
+            if (dbWalOut_.is_open()) dbWalOut_.flush();
+        }
+    }
+
 private:
     static int64_t asI64(const std::vector<uint8_t>& b) noexcept {
         return (b.size() >= 8u) ? static_cast<int64_t>(wire::readU64LE(b.data())) : 0;

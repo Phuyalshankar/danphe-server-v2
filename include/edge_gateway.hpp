@@ -12,6 +12,7 @@
 #include "dls1_mount.hpp"
 #include "dual_bus_fabric.hpp"
 #include "edge_auth_media.hpp"
+#include "edge_disk_ops.hpp"
 #include "edge_http_codec.hpp"
 #include "media_vdisk_store.hpp"
 #include "slot_registry.hpp"
@@ -29,9 +30,12 @@ class EdgeGateway {
 public:
     EdgeGateway(core::SharedRegisterPlane& plane, security::AuthRbacGate& auth, fabric::DualBusFabric& fabric,
                 disk::MediaVdiskStore& media, std::string webhookSecret, std::vector<std::string> allowedOrigins = {"*"},
-                core::SlotRegistry* slots = nullptr)
+                core::SlotRegistry* slots = nullptr, db::PooledDbEngine* dbPool = nullptr, std::string backupDir = "build/backups")
         : plane_(plane), auth_(auth), fabric_(fabric), authMedia_(auth, media),
+          diskOps_(plane, auth, dbPool, std::move(backupDir)),
           webhookSecret_(std::move(webhookSecret)), allowedOrigins_(std::move(allowedOrigins)), slots_(slots) {}
+
+    void setBackupDir(std::string dir) { diskOps_.setBackupDir(std::move(dir)); }
 
     void mountSlotRegistry(core::SlotRegistry* slots) noexcept { slots_ = slots; }
     void mountDls1Program(dls1::Dls1Mount prog) { dls1_ = std::move(prog); }
@@ -109,6 +113,8 @@ public:
 
         if (req.method == "GET" && effPath == "/slots") return handleSlotsList(req, nowSec, allowOrigin);
         if (req.method == "POST" && effPath == "/edge/webhook/pay") return handlePaymentWebhook(req, nowSec, allowOrigin);
+        if (req.method == "POST" && effPath == "/edge/backup") return diskOps_.handleBackup(req, nowSec, allowOrigin);
+        if (req.method == "POST" && effPath == "/edge/restore") return diskOps_.handleRestore(req, nowSec, allowOrigin);
         if (req.method == "POST" && (effPath == "/auth/login" || effPath == "/api/login")) return authMedia_.handleAuthLogin(req, nowSec, allowOrigin);
         if (req.method == "GET" && (effPath == "/auth/me" || effPath == "/api/me")) return authMedia_.handleAuthMe(req, nowSec, allowOrigin);
         if (req.method == "POST" && effPath == "/auth/refresh") return authMedia_.handleAuthRefresh(req, nowSec, allowOrigin);
@@ -322,6 +328,7 @@ private:
     security::AuthRbacGate& auth_;
     fabric::DualBusFabric& fabric_;
     EdgeAuthMedia authMedia_;
+    EdgeDiskOps diskOps_;
     std::string webhookSecret_;
     std::string webhookEntity_ = "payments";
     std::vector<std::string> allowedOrigins_;

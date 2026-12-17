@@ -38,5 +38,7 @@ call node tests\test_backup_and_edge_gateways.js
 if errorlevel 1 exit /b 1
 call node tests\test_slot_registry_fortress.js
 if errorlevel 1 exit /b 1
+call node tests\test_snapshot_backup_restore.js
+if errorlevel 1 exit /b 1
 
 echo [ALL PASS] Dolphin-Server v2 Build, Audit, Core, and Live E2E Passed!

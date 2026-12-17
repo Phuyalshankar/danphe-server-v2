@@ -233,6 +233,44 @@ public:
         idemCache_[k] = res;
     }
 
+    struct SnapshotReg {
+        uint32_t domain  = 0;
+        uint16_t regAddr = 0;
+        uint8_t  sub     = 0;
+        uint8_t  slot    = 0;
+        RegValue rv;
+    };
+
+    std::vector<SnapshotReg> exportRegisterSnapshot() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        std::vector<SnapshotReg> out;
+        out.reserve(regs_.size());
+        for (const auto& kv : regs_) {
+            const uint64_t k = kv.first;
+            SnapshotReg s;
+            s.domain  = static_cast<uint32_t>(k >> 32);
+            s.regAddr = static_cast<uint16_t>((k >> 16) & 0xFFFFu);
+            s.sub     = static_cast<uint8_t>((k >> 8) & 0xFFu);
+            s.slot    = static_cast<uint8_t>(k & 0xFFu);
+            s.rv      = kv.second;
+            out.push_back(std::move(s));
+        }
+        return out;
+    }
+
+    void restoreRegisterSnapshot(const std::vector<SnapshotReg>& entries) {
+        std::lock_guard<std::mutex> lk(mu_);
+        regs_.clear();
+        for (const auto& e : entries) {
+            regs_[packAddr(e.domain, e.regAddr, e.sub, e.slot)] = e.rv;
+            if (e.rv.seq > tenantSeqs_[e.domain]) tenantSeqs_[e.domain] = e.rv.seq;
+            if (e.domain >= reg::DOMAIN_SHARED_MIN && e.domain <= reg::DOMAIN_SHARED_MAX &&
+                e.rv.type == reg::ValType::INT64) {
+                appendWalScalarLocked(e.domain, e.regAddr, e.sub, e.slot, e.rv.scalar);
+            }
+        }
+    }
+
     uint64_t walWriteCount() const noexcept { return walWrites_.load(); }
 
 private:
