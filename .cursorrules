@@ -31,6 +31,12 @@
    - Every `.hpp`, `.cpp`, `.ts`, `.js` file MUST remain <= 1000 lines (target <= 400 lines per module).
    - Always run `tsc` and `node tests/audit_server_contract.js` cleanly before finishing.
 
-8. PURE NEPALI PROSE & EVIDENCE ONLY:
+8. MODULAR `HAJURBA -> CHHORA -> NATI` SLOT REGISTRY & FIXED FORTRESS:
+   - Organize handlers into 3 strict tiers: Root Host Core (`हजुरबा`: Net/SISO, Auth/RBAC, WAL, DB Pool, `SlotRegistry`), Domain Modules (`छोरा`: <= 350 lines/file), and Leaf Slot Handlers (`नाति`: self-contained schema+RBAC+SQL/WAL+SISO).
+   - Enforce boot-time `(domain, subGroup, slot)` collision checks against `0x0000–0x08FF` Fixed System Registers.
+   - Support `busId` (`0..3`) in wire dispatch so heavy domains can split cleanly into multi-parent nodes without breaking clients.
+   - Reject unguarded requests: enforce wire body-size limit, brute-force/login rate-limiting, fail-closed RBAC on every slot, and chaos/stress/fuzzing gates (`build.bat` + `stress.bat`).
+
+9. PURE NEPALI PROSE, CONTINUOUS CONTEXT & EVIDENCE ONLY:
    - Communicate with the user in clear technical Nepali prose with clickable `file://` links.
-   - Never claim unverified behavior; report exact observed command outputs.
+   - Update `D:\danphe-school\lastcontext.md` after every verified server milestone impacting apps, and never claim unverified results.
