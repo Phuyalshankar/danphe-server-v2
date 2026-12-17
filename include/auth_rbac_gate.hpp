@@ -39,6 +39,8 @@ struct UserCredential {
     uint32_t    tenantHash = 0;
     uint64_t    roleMask   = ROLE_VIEWER;
     uint64_t    permLow    = 0;
+    std::string username;
+    std::string roleName;
     std::string scryptHash;
 };
 
@@ -78,15 +80,69 @@ public:
     }
 
     void registerCredential(uint32_t tenantHash, const std::string& username, const std::string& password,
-                            uint64_t userId, uint64_t roleMask, uint64_t permLow = 0xFFULL) {
+                            uint64_t userId, uint64_t roleMask, uint64_t permLow = 0xFFULL,
+                            const std::string& roleName = "") {
         UserCredential cred;
         cred.userId     = userId;
         cred.tenantHash = tenantHash;
         cred.roleMask   = roleMask;
         cred.permLow    = permLow;
+        cred.username   = username;
+        cred.roleName   = roleName.empty() ? roleNameForMask(roleMask) : roleName;
         cred.scryptHash = crypto::hashScryptStored(password);
         std::lock_guard<std::mutex> lk(mu_);
         users_[std::to_string(tenantHash) + ":" + username] = std::move(cred);
+    }
+
+    static std::string roleNameForMask(uint64_t roleMask) {
+        if (roleMask & ROLE_MASTER) return "master";
+        if (roleMask & ROLE_ADMIN) return "admin";
+        if (roleMask & ROLE_ENGINEER) return "engineer";
+        if (roleMask & ROLE_OPERATOR) return "operator";
+        return "viewer";
+    }
+
+    bool lookupUser(uint32_t tenantHash, uint64_t userId, std::string& outUsername, std::string& outRoleName) {
+        std::lock_guard<std::mutex> lk(mu_);
+        for (const auto& kv : users_) {
+            if (kv.second.tenantHash == tenantHash && kv.second.userId == userId) {
+                outUsername = kv.second.username;
+                outRoleName = kv.second.roleName;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    reg::ErrCode changePassword(const std::string& clientKey, uint32_t tenantHash, uint64_t userId,
+                                const std::string& oldPassword, const std::string& newPassword,
+                                uint32_t nowSec) {
+        if (!checkRateLimit("pwd:" + clientKey, nowSec)) return reg::ErrCode::ERR_RATE_LIMITED;
+        if (oldPassword.empty() || newPassword.size() < 6u) return reg::ErrCode::ERR_DB_CONSTRAINT;
+        std::string oldHash;
+        std::string userKey;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            for (const auto& kv : users_) {
+                if (kv.second.tenantHash == tenantHash && kv.second.userId == userId) {
+                    oldHash = kv.second.scryptHash;
+                    userKey = kv.first;
+                    break;
+                }
+            }
+        }
+        if (userKey.empty()) return reg::ErrCode::ERR_UNAUTHORIZED;
+        if (!crypto::verifyScryptStored(oldPassword, oldHash)) {
+            std::lock_guard<std::mutex> lk(mu_);
+            recordAuditLocked(tenantHash, reg::AUTH_CTRL, reg::ErrCode::ERR_UNAUTHORIZED);
+            return reg::ErrCode::ERR_UNAUTHORIZED;
+        }
+        const std::string newHash = crypto::hashScryptStored(newPassword);
+        std::lock_guard<std::mutex> lk(mu_);
+        auto it = users_.find(userKey);
+        if (it == users_.end()) return reg::ErrCode::ERR_UNAUTHORIZED;
+        it->second.scryptHash = newHash;
+        return reg::ErrCode::OK;
     }
 
     reg::ErrCode loginWithPassword(const std::string& clientIp, uint32_t tenantHash,
@@ -176,6 +232,19 @@ public:
         return reg::ErrCode::OK;
     }
 
+    void registerRoleCapabilities(const std::string& roleName, const std::string& capsCsv) {
+        std::lock_guard<std::mutex> lk(mu_);
+        roleCaps_[roleName] = capsCsv;
+    }
+
+    std::string getRoleCapabilities(const std::string& roleName) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        const auto it = roleCaps_.find(roleName);
+        if (it != roleCaps_.end()) return it->second;
+        if (roleName == "master" || roleName == "admin") return "*";
+        return "dashboard";
+    }
+
     uint64_t denyCount() const {
         std::lock_guard<std::mutex> lk(mu_);
         return denyCount_;
@@ -199,6 +268,7 @@ private:
     std::unordered_map<uint64_t, uint32_t> minEpoch_;
     std::unordered_map<uint16_t, EntityRbacPolicy> policies_;
     std::unordered_map<std::string, UserCredential> users_;
+    std::unordered_map<std::string, std::string> roleCaps_;
     uint64_t denyCount_ = 0;
 };
 

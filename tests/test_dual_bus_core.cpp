@@ -14,6 +14,8 @@
  */
 
 #include "dual_bus_fabric.hpp"
+#include "edge_http_codec.hpp"
+#include "slot_registry.hpp"
 #include "titan_patro.hpp"
 
 #include <cassert>
@@ -250,6 +252,44 @@ int main() {
     assert(planeRestart.readReg(reg::DOMAIN_SHARED_MIN + (sch001 & 0xFFFFu), reg::BUS_WAL_SPOOL, 0, 0, rv));
     assert(rv.scalar >= 1);
 
-    std::printf("[PASS] Dolphin-Server v2 C++17 Dual-Bus Core Test succeeded (Failover + Mirror + RBAC + WAL + Patro).\n");
+    // 10. 3-Tier SlotRegistry ("Hajurba -> Chhora -> Nati"), Collision Guards & Edge HTTP Size Guard
+    {
+        auto makeSlot = [](uint8_t busId, uint16_t dom, uint8_t sub, uint8_t sl, uint16_t regId, const char* nm) {
+            core::SlotDescriptor d;
+            d.busId = busId; d.domainReg = dom; d.subGroup = sub; d.slotId = sl;
+            d.entityReg = regId; d.name = nm;
+            return d;
+        };
+        core::SlotRegistry regTree;
+        std::string errMsg;
+        assert(regTree.registerSlot(makeSlot(0u, 0x1001u, 1u, 1u, 0x1234u, "alpha_items"), &errMsg));
+        assert(regTree.findByEntity(0u, 0x1234u) != nullptr);
+        assert(regTree.findByAddress(0u, 0x1001u, 1u, 1u) != nullptr);
+        assert(regTree.findByName(0u, "alpha_items") != nullptr);
+
+        // Collision: app slot inside fixed system bank (< 0x1000) MUST fail
+        assert(!regTree.registerSlot(makeSlot(0u, 0x1001u, 1u, 2u, reg::AUTH_RBAC, "bad_sys_overwrite"), &errMsg));
+
+        // Collision: duplicate (busId, domain, subGroup, slotId) MUST fail
+        assert(!regTree.registerSlot(makeSlot(0u, 0x1001u, 1u, 1u, 0x1235u, "beta_items"), &errMsg));
+
+        // Collision: duplicate entityReg MUST fail
+        assert(!regTree.registerSlot(makeSlot(0u, 0x1001u, 1u, 3u, 0x1234u, "gamma_items"), &errMsg));
+
+        // Multi-Parent busId=1 isolation allows independent address namespace cleanly
+        assert(regTree.registerSlot(makeSlot(1u, 0x1001u, 1u, 1u, 0x1234u, "alpha_items"), &errMsg));
+        assert(regTree.size() == 2u);
+        assert(regTree.rejectedCount() == 3u);
+
+        // Edge HTTP codec DoS Content-Length bounds guard
+        edge::HttpRequest parsed;
+        size_t consumed = 0;
+        const std::string hugeHdr = "POST /siso HTTP/1.1\r\nContent-Length: 999999999\r\n\r\n";
+        assert(edge::tryParseHttpRequestEx(hugeHdr, parsed, consumed) == edge::HttpParseStatus::TOO_LARGE);
+        const std::string badCl = "POST /siso HTTP/1.1\r\nContent-Length: 12xyz\r\n\r\n";
+        assert(edge::tryParseHttpRequestEx(badCl, parsed, consumed) == edge::HttpParseStatus::BAD_REQUEST);
+    }
+
+    std::printf("[PASS] Dolphin-Server v2 C++17 Dual-Bus Core Test succeeded (Failover + Mirror + RBAC + WAL + Patro + SlotRegistry).\n");
     return 0;
 }

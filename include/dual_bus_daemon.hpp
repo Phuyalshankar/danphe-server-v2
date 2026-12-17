@@ -183,7 +183,18 @@ private:
         for (;;) {
             edge::HttpRequest req;
             size_t consumed = 0;
-            if (!edge::tryParseHttpRequest(c.inBuf, req, consumed)) break;
+            const auto st = edge::tryParseHttpRequestEx(c.inBuf, req, consumed);
+            if (st == edge::HttpParseStatus::INCOMPLETE) break;
+            if (st == edge::HttpParseStatus::TOO_LARGE) {
+                c.inBuf.clear();
+                c.outBuf += edge::formatHttpResponse(413, "text/x-siso", siso::SisoReply(413, false).kv("err", "PAYLOAD_TOO_LARGE").str(), "*");
+                break;
+            }
+            if (st == edge::HttpParseStatus::BAD_REQUEST) {
+                c.inBuf.clear();
+                c.outBuf += edge::formatHttpResponse(400, "text/x-siso", siso::SisoReply(400, false).kv("err", "BAD_REQUEST").str(), "*");
+                break;
+            }
             c.inBuf.erase(0, consumed);
             const bool isRxStream = (req.path == "/rx/stream") ||
                 (req.path.rfind("/t/", 0) == 0 && req.path.size() > 10 && req.path.compare(req.path.size() - 10, 10, "/rx/stream") == 0);

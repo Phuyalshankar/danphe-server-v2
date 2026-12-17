@@ -13,6 +13,7 @@
 
 #include "dpk2_loader.hpp"
 #include "dual_bus_daemon.hpp"
+#include "slot_manifest_loader.hpp"
 
 #include <atomic>
 #include <csignal>
@@ -37,7 +38,11 @@ int main(int argc, char* argv[]) {
     std::vector<std::string> cssPaths;
     std::vector<std::string> assetSpecs;
     std::string mediaDir;
+    std::string slotManifestPath;
+    std::string webhookEntity = "payments";
     std::vector<std::string> seedUsers;
+    std::vector<std::string> seedRoleCaps;
+    std::vector<std::string> privEntities;
     std::string secret;
     std::string webhookSecret;
     bool devMode       = false;
@@ -58,7 +63,11 @@ int main(int argc, char* argv[]) {
         else if (a == "--css")     cssPaths.push_back(nextVal(""));
         else if (a == "--asset")   assetSpecs.push_back(nextVal(""));
         else if (a == "--media-dir") mediaDir = nextVal("");
+        else if (a == "--slot-manifest") slotManifestPath = nextVal("");
+        else if (a == "--webhook-entity") webhookEntity = nextVal("payments");
         else if (a == "--seed-user") seedUsers.push_back(nextVal(""));
+        else if (a == "--seed-role-caps") seedRoleCaps.push_back(nextVal(""));
+        else if (a == "--priv-entity") privEntities.push_back(nextVal(""));
         else if (a == "--secret")  secret = nextVal("");
         else if (a == "--webhook") webhookSecret = nextVal("");
         else if (a == "--dev")     devMode = true;
@@ -104,48 +113,56 @@ int main(int argc, char* argv[]) {
     std::signal(SIGTERM, onSignal);
 
     dolphin::core::SharedRegisterPlane plane(wal);
+    dolphin::core::SlotRegistry slotRegistry;
     dolphin::security::AuthRbacGate auth(plane, secret, 60u, 300u);
-    if (hasBlueprint) dolphin::pkg::applyBlueprintToServer(loadedBp, plane, auth);
+    if (hasBlueprint) dolphin::pkg::applyBlueprintToServer(loadedBp, plane, auth, &slotRegistry);
     uint64_t nextSeedUid = 100u;
     for (const auto& spec : seedUsers) {
-        // Format: tenant:username:password:roleName (admin/viewer/operator)
+        // Format: tenant:username:password:roleName[:maskName]
         const size_t p1 = spec.find(':');
         const size_t p2 = (p1 == std::string::npos) ? std::string::npos : spec.find(':', p1 + 1);
         const size_t p3 = (p2 == std::string::npos) ? std::string::npos : spec.find(':', p2 + 1);
         if (p1 != std::string::npos && p2 != std::string::npos && p3 != std::string::npos) {
+            const size_t p4 = spec.find(':', p3 + 1);
             const std::string tSlug = spec.substr(0, p1);
             const std::string uname = spec.substr(p1 + 1, p2 - p1 - 1);
             const std::string pass  = spec.substr(p2 + 1, p3 - p2 - 1);
-            const std::string rName = spec.substr(p3 + 1);
-            const uint64_t rMask = (rName == "master") ? dolphin::security::ROLE_MASTER :
-                                   (rName == "admin") ? dolphin::security::ROLE_ADMIN :
-                                   (rName == "operator") ? dolphin::security::ROLE_OPERATOR :
+            const std::string rName = (p4 == std::string::npos) ? spec.substr(p3 + 1) : spec.substr(p3 + 1, p4 - p3 - 1);
+            const std::string mName = (p4 == std::string::npos) ? rName : spec.substr(p4 + 1);
+            const uint64_t rMask = (mName == "master") ? dolphin::security::ROLE_MASTER :
+                                   (mName == "admin") ? dolphin::security::ROLE_ADMIN :
+                                   (mName == "engineer") ? dolphin::security::ROLE_ENGINEER :
+                                   (mName == "operator") ? dolphin::security::ROLE_OPERATOR :
                                    dolphin::security::ROLE_VIEWER;
-            auth.registerCredential(dolphin::wire::fnv1a32(tSlug), uname, pass, ++nextSeedUid, rMask);
+            auth.registerCredential(dolphin::wire::fnv1a32(tSlug), uname, pass, ++nextSeedUid, rMask, 0xFFULL, rName);
         }
+    }
+    for (const auto& rc : seedRoleCaps) {
+        const size_t eq = rc.find('=');
+        if (eq != std::string::npos) auth.registerRoleCapabilities(rc.substr(0, eq), rc.substr(eq + 1));
     }
 
     dolphin::db::PooledDbEngine dbPool(workers, wal.empty() ? "" : (wal + ".db"));
     dolphin::fabric::DualBusFabric fabric(plane, auth, dbPool);
     dolphin::disk::MediaVdiskStore media(plane, mediaDir);
     dolphin::sched::CronLeaseEngine cron(plane);
-    dolphin::edge::EdgeGateway edge(plane, auth, fabric, media, webhookSecret);
+    dolphin::edge::EdgeGateway edge(plane, auth, fabric, media, webhookSecret, {"*"}, &slotRegistry);
     edge.setDevMode(devMode);
-    if (!hasBlueprint) {
-        const char* privEntities[] = {
-            "audit_logs", "users", "payroll", "expenses",
-            "fiscal_years", "opening_balances", "ledger_entries", "inquiries", "hr_leaves"
-        };
+    edge.setWebhookEntity(webhookEntity);
+    for (const auto& ename : privEntities) {
+        const uint16_t eReg = dolphin::core::SlotRegistry::deterministicEntityReg(ename);
         const dolphin::security::EntityRbacPolicy staffOnly{
             dolphin::security::ROLE_OPERATOR | dolphin::security::ROLE_ADMIN | dolphin::security::ROLE_MASTER,
             dolphin::security::ROLE_OPERATOR | dolphin::security::ROLE_ADMIN | dolphin::security::ROLE_MASTER,
             0ULL
         };
-        for (const char* ename : privEntities) {
-            const uint16_t eReg = static_cast<uint16_t>(
-                dolphin::reg::BANK_ENTITY_MIN +
-                (dolphin::wire::fnv1a32(ename) % (dolphin::reg::BANK_ENTITY_MAX - dolphin::reg::BANK_ENTITY_MIN + 1u)));
-            auth.registerPolicy(eReg, staffOnly);
+        auth.registerPolicy(eReg, staffOnly);
+    }
+    if (!slotManifestPath.empty()) {
+        std::string mErr;
+        if (!dolphin::core::loadSlotManifestFile(slotManifestPath, slotRegistry, auth, mErr)) {
+            std::fprintf(stderr, "[FATAL] Slot manifest error '%s': %s\n", slotManifestPath.c_str(), mErr.c_str());
+            return 8;
         }
     }
     if (!dls1Path.empty()) {

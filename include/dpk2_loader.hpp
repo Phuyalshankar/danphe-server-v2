@@ -11,6 +11,7 @@
 #include "auth_rbac_gate.hpp"
 #include "register_bus_store.hpp"
 #include "server_reg_symbols.hpp"
+#include "slot_registry.hpp"
 #include "wire_codec.hpp"
 
 #include <cstdint>
@@ -134,22 +135,48 @@ inline reg::ErrCode loadDpk2File(const std::string& path, LoadedBlueprint& out) 
 }
 
 inline void applyBlueprintToServer(const LoadedBlueprint& bp, core::SharedRegisterPlane& plane,
-                                   security::AuthRbacGate& auth) {
+                                   security::AuthRbacGate& auth, core::SlotRegistry* slots = nullptr) {
     plane.writeScalar(reg::DOMAIN_SYSTEM, reg::SYS_SERVER_CORE, 0, 1, static_cast<int64_t>(bp.capMask), false);
     plane.writeScalar(reg::DOMAIN_SYSTEM, reg::SYS_SERVER_CORE, 0, 2, static_cast<int64_t>(bp.entities.size()), false);
     plane.writeScalar(reg::DOMAIN_SYSTEM, reg::SYS_SERVER_CORE, 0, 3, static_cast<int64_t>(bp.plans.size()), false);
 
+    uint8_t entitySlotIdx = 1u;
     for (const auto& e : bp.entities) {
         security::EntityRbacPolicy pol;
         pol.readRoleMask  = e.readRoleMask;
         pol.writeRoleMask = e.writeRoleMask;
         auth.registerPolicy(e.entityReg, pol);
+        if (slots) {
+            core::SlotDescriptor sd;
+            sd.busId         = 0u;
+            sd.domainReg     = static_cast<uint16_t>(reg::BANK_ENTITY_MIN);
+            sd.subGroup      = static_cast<uint8_t>(e.adapter);
+            sd.slotId        = entitySlotIdx++;
+            sd.entityReg     = e.entityReg;
+            sd.name          = e.name;
+            sd.readRoleMask  = e.readRoleMask;
+            sd.writeRoleMask = e.writeRoleMask;
+            (void)slots->registerSlot(std::move(sd));
+        }
     }
+    uint8_t planSlotIdx = 1u;
     for (const auto& p : bp.plans) {
         security::EntityRbacPolicy pol;
         pol.readRoleMask  = p.roleMask;
         pol.writeRoleMask = p.roleMask;
         auth.registerPolicy(p.planId, pol);
+        if (slots) {
+            core::SlotDescriptor sd;
+            sd.busId         = 0u;
+            sd.domainReg     = static_cast<uint16_t>(reg::BANK_PLAN_MIN);
+            sd.subGroup      = static_cast<uint8_t>(p.adapter);
+            sd.slotId        = planSlotIdx++;
+            sd.entityReg     = p.planId;
+            sd.name          = p.name;
+            sd.readRoleMask  = p.roleMask;
+            sd.writeRoleMask = p.roleMask;
+            (void)slots->registerSlot(std::move(sd));
+        }
     }
 }
 
